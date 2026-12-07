@@ -1,0 +1,16 @@
+services:
+  kayak-river-rank:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19413:8000"
+    environment:
+      KAYAK_DB_PATH: "/tmp/kayak_river_rank.sqlite3"
+      KAYAK_POLICY_PATH: "/app/configs/river_rank_policy.json"
+      KAYAK_REACHES_PATH: "/app/configs/canyon_reaches.json"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3

@@ -1,0 +1,28 @@
+{
+  "requests": [
+    {
+      "request_id": "REQ-20261206-001",
+      "paddler_id": "00712",
+      "skill_grade": "IV+",
+      "launch_time": "2026-12-06T14:30:00+08:00",
+      "top_k": 5,
+      "preferred_discharge_cms": 65.0
+    },
+    {
+      "request_id": "REQ-20261206-002",
+      "paddler_id": "00805",
+      "skill_grade": "Class III",
+      "launch_time": "2026-12-06T06:00:00Z",
+      "top_k": 4,
+      "preferred_discharge_cms": -999
+    },
+    {
+      "request_id": "REQ-20261206-003",
+      "paddler_id": "00991",
+      "skill_grade": "invalid_tier",
+      "launch_time": "2026-12-06T08:00:00Z",
+      "top_k": 3,
+      "preferred_discharge_cms": "null"
+    }
+  ]
+}

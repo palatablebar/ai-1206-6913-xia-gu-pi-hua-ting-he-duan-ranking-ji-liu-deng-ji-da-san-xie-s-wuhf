@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kayak-river-rank"
+version = "0.1.0"
+description = "Canyon whitewater kayak reach ranking, rapid-grade diversity mixing, and upstream spillway release window reranking"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

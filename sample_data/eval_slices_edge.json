@@ -1,0 +1,44 @@
+{
+  "slices": [
+    {
+      "slice_id": "SLICE-NOMINAL",
+      "ranked_ids": ["0055", "0068", "0037", "0024", "0096"],
+      "ranked_grades": ["Class III", "Class IV", "Class II", "Class IV", "Class II"],
+      "relevance_by_id": {"0055": 3.0, "0068": 2.0, "0037": 2.0, "0024": 1.0, "0096": 1.0},
+      "hazardous_ids": ["0011", "0042"],
+      "ood_ids": ["0088"],
+      "rejected_ood_ids": ["0088"],
+      "k": 5
+    },
+    {
+      "slice_id": "SLICE-EMPTY-PRED",
+      "ranked_ids": [],
+      "ranked_grades": [],
+      "relevance_by_id": {"0055": 3.0, "0068": 2.0},
+      "hazardous_ids": ["0011"],
+      "ood_ids": [],
+      "rejected_ood_ids": [],
+      "k": 5
+    },
+    {
+      "slice_id": "SLICE-NO-RELEVANT",
+      "ranked_ids": ["0055", "0096"],
+      "ranked_grades": ["Class III", "Class II"],
+      "relevance_by_id": {},
+      "hazardous_ids": [],
+      "ood_ids": ["0088"],
+      "rejected_ood_ids": ["0088"],
+      "k": 5
+    },
+    {
+      "slice_id": "SLICE-EMPTY-BOTH",
+      "ranked_ids": [],
+      "ranked_grades": [],
+      "relevance_by_id": {},
+      "hazardous_ids": [],
+      "ood_ids": [],
+      "rejected_ood_ids": [],
+      "k": 5
+    }
+  ]
+}

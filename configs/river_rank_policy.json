@@ -1,0 +1,40 @@
+{
+  "policy_id": "canyon-kayak-default-v1",
+  "version": 1,
+  "operator": "canyon-hydro-dispatch",
+  "temperature": 1.25,
+  "ood_energy_threshold": -1.45,
+  "max_zscore_norm": 6.5,
+  "welford_eps": 1e-6,
+  "sliding_window_size": 3,
+  "max_consecutive_same_grade": 1,
+  "max_gauge_age_hours": 18.0,
+  "gauge_half_life_hours": 6.0,
+  "spillway_safety_buffer_minutes": 15,
+  "grade_weights": {
+    "Class II": "0.20",
+    "Class III": "0.35",
+    "Class IV": "0.30",
+    "Class V": "0.15"
+  },
+  "grade_min_floors": {
+    "Class II": 0,
+    "Class III": 1,
+    "Class IV": 0,
+    "Class V": 0
+  },
+  "logit_weights": {
+    "hydrology_fit": 1.4,
+    "skill_alignment": 1.8,
+    "line_clarity": 0.9,
+    "rescue_access": 0.7,
+    "hazard_penalty": 1.6
+  },
+  "baseline_feature_stats": {
+    "drop_m_per_km": {"count": 120, "mean": 18.5, "m2": 6480.0},
+    "flow_velocity_mps": {"count": 120, "mean": 3.4, "m2": 145.2},
+    "discharge_cms": {"count": 120, "mean": 68.0, "m2": 78000.0},
+    "water_temp_c": {"count": 120, "mean": 12.2, "m2": 1920.0},
+    "eddy_density": {"count": 120, "mean": 2.8, "m2": 96.0}
+  }
+}
