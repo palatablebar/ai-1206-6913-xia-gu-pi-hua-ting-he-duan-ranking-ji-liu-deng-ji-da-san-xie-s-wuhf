@@ -62,7 +62,7 @@ class CanyonKayakRankPipeline:
         self.prep_service = PaddlerContextPrepService(allow_step_up=0)
         self.norm_service = RapidWelfordNormService()
         self.ranker_service = FlowSafetyRankerService()
-        self.reranker_service = SpillwayWindowRerankService()
+        self.reranker_service = SpillwayWindowRerankService(db=self.db)
         self.mixer_service = GradeDiversityMixerService()
         self.journal_service = KayakRankJournalService(self.db)
         self.policy_vault = RiverPolicyVaultService(
@@ -84,6 +84,14 @@ class CanyonKayakRankPipeline:
     def load_default_reaches(self) -> list[dict[str, Any]]:
         data = self._load_json_file(self.reaches_path)
         return list(data.get("reaches") or [])
+
+    def ingest_spillway_advisory(self, raw_advisory: Mapping[str, Any]) -> dict[str, Any]:
+        """Apply a versioned upstream spillway advisory and invalidate stale rerank results."""
+        result = self.reranker_service.ingest_advisory(raw_advisory)
+        return asdict(result)
+
+    def active_spillway_advisories(self) -> list[dict[str, Any]]:
+        return [asdict(advisory) for advisory in self.reranker_service.active_advisories()]
 
     def dispatch_ranking(
         self,

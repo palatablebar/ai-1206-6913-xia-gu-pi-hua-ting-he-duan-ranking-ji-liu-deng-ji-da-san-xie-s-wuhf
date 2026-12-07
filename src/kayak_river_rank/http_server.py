@@ -13,6 +13,7 @@ from kayak_river_rank.flow_safety_ranker import BatchRankRequestItem, PolicyRank
 from kayak_river_rank.grade_div_mixer import GradeDiversityMixerService, RankedGradeCandidate
 from kayak_river_rank.rank_pipeline import CanyonKayakRankPipeline
 from kayak_river_rank.river_policy_vault.service import PolicyValidationError
+from kayak_river_rank.spillway_win_rerank import StaleSpillwayAdvisoryError
 from kayak_river_rank.wal_db import PolicyNotFoundError, StalePolicyVersionError
 
 ROUTE_MANIFEST: tuple[dict[str, str], ...] = (
@@ -25,6 +26,8 @@ ROUTE_MANIFEST: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/norm/welford", "description": "Single-pass Welford normalization"},
     {"method": "POST", "path": "/api/rank/safety", "description": "Flow safety & Helmholtz OOD scoring"},
     {"method": "POST", "path": "/api/rerank/spillway", "description": "Spillway half-open window rerank"},
+    {"method": "POST", "path": "/api/spillway/advisory", "description": "Ingest versioned upstream dam spillway advisory"},
+    {"method": "GET", "path": "/api/spillway/advisories", "description": "List active dam spillway advisories"},
     {"method": "POST", "path": "/api/mix/diversity", "description": "Decimal quota & rapid diversity mix"},
     {"method": "POST", "path": "/api/rank/dispatch", "description": "Full end-to-end canyon reach dispatch"},
     {"method": "POST", "path": "/api/journal/export", "description": "Atomic JSON export of decision journal"},
@@ -73,6 +76,14 @@ class KayakRankHttpHandler(BaseHTTPRequestHandler):
                         "active": asdict(edition),
                         "history": self.pipeline.policy_vault.list_history(),
                         "invalidation_events": self.pipeline.policy_vault.list_invalidation_events(),
+                    },
+                )
+            elif path == "/api/spillway/advisories":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "advisories": self.pipeline.active_spillway_advisories(),
+                        "cache_state": asdict(self.pipeline.reranker_service.cache_state()),
                     },
                 )
             else:
@@ -156,6 +167,9 @@ class KayakRankHttpHandler(BaseHTTPRequestHandler):
                     trip_duration_minutes=int(body.get("trip_duration_minutes") or 0),
                 )
                 self._send_json(HTTPStatus.OK, asdict(out))
+            elif path == "/api/spillway/advisory":
+                result = self.pipeline.ingest_spillway_advisory(body)
+                self._send_json(HTTPStatus.OK, result)
             elif path == "/api/mix/diversity":
                 edition = self.pipeline.policy_vault.get_active_policy()
                 cands = [
@@ -210,6 +224,8 @@ class KayakRankHttpHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "route_not_found", "path": path})
         except StalePolicyVersionError as exc:
             self._send_json(HTTPStatus.CONFLICT, {"error": "stale_policy_version", "detail": str(exc)})
+        except StaleSpillwayAdvisoryError as exc:
+            self._send_json(HTTPStatus.CONFLICT, {"error": "stale_spillway_advisory", "detail": str(exc)})
         except PolicyNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "policy_not_found", "detail": str(exc)})
         except (PolicyValidationError, KeyError, ValueError, json.JSONDecodeError) as exc:

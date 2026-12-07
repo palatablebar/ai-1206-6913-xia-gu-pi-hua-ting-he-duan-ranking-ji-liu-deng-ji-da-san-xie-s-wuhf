@@ -45,6 +45,20 @@ def validate_policy_payload(payload: Mapping[str, Any]) -> dict[str, Any]:
         raise PolicyValidationError("spillway_safety_buffer_minutes must lie within [0, 240]")
     cleaned["spillway_safety_buffer_minutes"] = buffer_mins
 
+    for key, low, high in (
+        ("spillway_buffer_min_minutes", 0.0, 240.0),
+        ("spillway_buffer_max_minutes", 0.0, 480.0),
+        ("spillway_strong_peak_cms", 1.0, 100000.0),
+        ("spillway_peak_buffer_coef", 0.0, 240.0),
+        ("spillway_gauge_age_buffer_coef", 0.0, 60.0),
+        ("spillway_rising_limb_buffer_coef", 0.0, 240.0),
+    ):
+        if key in cleaned:
+            val = float(cleaned[key])
+            if val < low or val > high:
+                raise PolicyValidationError(f"{key} must lie within [{low}, {high}]")
+            cleaned[key] = val
+
     max_age = float(cleaned.get("max_gauge_age_hours", 18.0))
     if max_age <= 0.0 or max_age > 168.0:
         raise PolicyValidationError("max_gauge_age_hours must lie within (0, 168]")

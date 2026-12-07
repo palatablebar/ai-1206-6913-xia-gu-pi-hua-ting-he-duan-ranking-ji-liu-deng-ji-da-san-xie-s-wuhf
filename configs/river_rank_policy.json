@@ -11,6 +11,12 @@
   "max_gauge_age_hours": 18.0,
   "gauge_half_life_hours": 6.0,
   "spillway_safety_buffer_minutes": 15,
+  "spillway_buffer_min_minutes": 5,
+  "spillway_buffer_max_minutes": 90,
+  "spillway_strong_peak_cms": 400.0,
+  "spillway_peak_buffer_coef": 20.0,
+  "spillway_gauge_age_buffer_coef": 0.5,
+  "spillway_rising_limb_buffer_coef": 10.0,
   "grade_weights": {
     "Class II": "0.20",
     "Class III": "0.35",

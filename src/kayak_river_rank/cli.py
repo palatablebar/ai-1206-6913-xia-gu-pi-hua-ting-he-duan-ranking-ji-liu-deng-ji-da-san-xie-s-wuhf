@@ -191,6 +191,21 @@ def _run_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_advisory(args: argparse.Namespace) -> int:
+    pipeline = CanyonKayakRankPipeline(db_path=args.db, policy_path=args.policy, reaches_path=args.reaches)
+    payload = json.loads(Path(args.advisory_file).read_text("utf-8"))
+    advisories = payload.get("advisories") if isinstance(payload, dict) and "advisories" in payload else None
+    results = []
+    try:
+        for item in (advisories if isinstance(advisories, list) else [payload]):
+            results.append(pipeline.ingest_spillway_advisory(item))
+    except Exception as exc:  # stale sequence / malformed advisory
+        print(json.dumps({"accepted": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def _run_serve(args: argparse.Namespace) -> int:
     pipeline = CanyonKayakRankPipeline(
         db_path=args.db, policy_path=args.policy, reaches_path=args.reaches
@@ -230,6 +245,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_export = sub.add_parser("export", help="Atomically export hash-chained journal JSON")
     p_export.add_argument("output")
+
+    p_advisory = sub.add_parser("advisory", help="Ingest versioned upstream dam spillway advisory JSON")
+    p_advisory.add_argument("advisory_file")
     return parser
 
 
@@ -248,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_eval(args)
     if args.command == "export":
         return _run_export(args)
+    if args.command == "advisory":
+        return _run_advisory(args)
     return 1
 
 

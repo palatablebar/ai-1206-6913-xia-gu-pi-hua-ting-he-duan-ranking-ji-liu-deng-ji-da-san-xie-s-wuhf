@@ -161,6 +161,84 @@ class TestEndToEndKayakRiverRank(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_spillway_advisory_ingest_invalidates_and_rejects_stale_sequence(self) -> None:
+        server = create_server(host="127.0.0.1", port=0, pipeline=self.pipeline)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            advisory = {
+                "dam_id": "DAM-NU-01",
+                "advisory_sequence": 2,
+                "issued_at": "2026-12-06T03:00:00Z",
+                "source": "nujiang-hydro-bureau",
+                "windows": [
+                    {
+                        "window_id": "ADV-E2E-2",
+                        "release_start": "2026-12-06T10:00:00Z",
+                        "release_end": "2026-12-06T12:00:00Z",
+                        "peak_discharge_cms": 610.0,
+                    }
+                ],
+            }
+
+            def post(path: str, body: dict):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{path}",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=3) as resp:
+                        return resp.status, json.loads(resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as exc:
+                    return exc.code, json.loads(exc.read().decode("utf-8"))
+
+            status, body = post("/api/spillway/advisory", advisory)
+            self.assertEqual(status, 200)
+            self.assertTrue(body["accepted"])
+
+            # Out-of-order older advisory must be refused with 409 and not overwrite.
+            status, body = post("/api/spillway/advisory", {**advisory, "advisory_sequence": 1})
+            self.assertEqual(status, 409)
+            self.assertEqual(body["error"], "stale_spillway_advisory")
+
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/spillway/advisories", timeout=3
+            ) as resp:
+                listing = json.loads(resp.read().decode("utf-8"))
+            dams = {item["dam_id"]: item["advisory_sequence"] for item in listing["advisories"]}
+            self.assertEqual(dams.get("DAM-NU-01"), 2)
+            self.assertEqual(listing["cache_state"]["stale_advisory_rejections"], 1)
+
+            # A rerank on a reach bound to that dam now resolves the advisory window.
+            reach = {
+                "reach_id": "0011",
+                "canonical_grade": "Class III",
+                "grade_level": 3,
+                "gauge_observed_at": "2026-12-06T05:30:00Z",
+                "spillway_dam_id": "DAM-NU-01",
+                "travel_lag_minutes": 0,
+                "spillway_windows": [],
+            }
+            status, body = post(
+                "/api/rerank/spillway",
+                {
+                    "candidates": [{"reach": reach, "score": 80.0}],
+                    "launch_time": "2026-12-06T11:00:00Z",
+                },
+            )
+            self.assertEqual(status, 200)
+            decision = body["decisions"][0]
+            self.assertFalse(decision["allowed"])
+            self.assertEqual(decision["tightest_window_id"], "ADV-E2E-2")
+            self.assertEqual(decision["advisory_sequence"], 2)
+            self.assertLess(decision["safety_margin_minutes"], 0.0)
+        finally:
+            server.shutdown()
+            server.server_close()
+
     def test_cli_demo_and_degraded_commands_succeed(self) -> None:
         self.assertEqual(cli_main(["demo"]), 0)
         self.assertEqual(cli_main(["degraded"]), 0)

@@ -122,12 +122,32 @@ class RiverRankWalDB:
                 );
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS spillway_advisories (
+                    dam_id TEXT PRIMARY KEY,
+                    advisory_sequence INTEGER NOT NULL,
+                    issued_at TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    windows_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                """
+            )
             row = conn.execute(
                 "SELECT meta_value FROM runtime_meta WHERE meta_key = 'cache_epoch';"
             ).fetchone()
             if row is None:
                 conn.execute(
                     "INSERT INTO runtime_meta (meta_key, meta_value) VALUES ('cache_epoch', '1');"
+                )
+            row = conn.execute(
+                "SELECT meta_value FROM runtime_meta WHERE meta_key = 'spillway_advisory_epoch';"
+            ).fetchone()
+            if row is None:
+                conn.execute(
+                    "INSERT INTO runtime_meta (meta_key, meta_value) "
+                    "VALUES ('spillway_advisory_epoch', '0');"
                 )
 
     def get_cache_epoch(self) -> int:
@@ -394,6 +414,130 @@ class RiverRankWalDB:
                 return [dict(row) for row in rows]
             finally:
                 conn.close()
+
+    # ----------------------------------------------------- spillway advisories
+
+    def get_spillway_advisory(self, dam_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT dam_id, advisory_sequence, issued_at, source, windows_json "
+                    "FROM spillway_advisories WHERE dam_id = ?;",
+                    (str(dam_id),),
+                ).fetchone()
+                if row is None:
+                    return None
+                return {
+                    "dam_id": str(row["dam_id"]),
+                    "advisory_sequence": int(row["advisory_sequence"]),
+                    "issued_at": str(row["issued_at"]),
+                    "source": str(row["source"]),
+                    "windows": json.loads(row["windows_json"]),
+                }
+            finally:
+                conn.close()
+
+    def list_spillway_advisories(self) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    "SELECT dam_id, advisory_sequence, issued_at, source, windows_json "
+                    "FROM spillway_advisories ORDER BY dam_id ASC;"
+                ).fetchall()
+                return [
+                    {
+                        "dam_id": str(row["dam_id"]),
+                        "advisory_sequence": int(row["advisory_sequence"]),
+                        "issued_at": str(row["issued_at"]),
+                        "source": str(row["source"]),
+                        "windows": json.loads(row["windows_json"]),
+                    }
+                    for row in rows
+                ]
+            finally:
+                conn.close()
+
+    def get_spillway_advisory_epoch(self) -> int:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT meta_value FROM runtime_meta WHERE meta_key = 'spillway_advisory_epoch';"
+                ).fetchone()
+                return int(row["meta_value"]) if row else 0
+            finally:
+                conn.close()
+
+    def upsert_spillway_advisory(
+        self,
+        dam_id: str,
+        advisory_sequence: int,
+        issued_at: str,
+        source: str,
+        windows: list[dict[str, Any]],
+        allow_same_sequence: bool,
+    ) -> dict[str, Any]:
+        """Persist a dam advisory under BEGIN IMMEDIATE, enforcing monotonic sequence order.
+
+        Raises ``StalePolicyVersionError`` when an out-of-order or duplicate (without
+        explicit override) advisory attempts to supersede the stored edition. The
+        advisory epoch is bumped only on an actual accepted write.
+        """
+        with self.immediate_tx() as conn:
+            row = conn.execute(
+                "SELECT advisory_sequence FROM spillway_advisories WHERE dam_id = ?;",
+                (str(dam_id),),
+            ).fetchone()
+            current_seq = int(row["advisory_sequence"]) if row is not None else None
+            if current_seq is not None:
+                if advisory_sequence < current_seq:
+                    raise StalePolicyVersionError(
+                        f"out-of-order advisory for dam {dam_id}: seq {advisory_sequence} "
+                        f"< active {current_seq}"
+                    )
+                if advisory_sequence == current_seq and not allow_same_sequence:
+                    raise StalePolicyVersionError(
+                        f"duplicate advisory sequence {advisory_sequence} for dam {dam_id}"
+                    )
+            now = utc_now_iso()
+            conn.execute(
+                """
+                INSERT INTO spillway_advisories
+                (dam_id, advisory_sequence, issued_at, source, windows_json, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(dam_id) DO UPDATE SET
+                    advisory_sequence = excluded.advisory_sequence,
+                    issued_at = excluded.issued_at,
+                    source = excluded.source,
+                    windows_json = excluded.windows_json,
+                    updated_at = excluded.updated_at;
+                """,
+                (
+                    str(dam_id),
+                    int(advisory_sequence),
+                    str(issued_at),
+                    str(source),
+                    json.dumps(windows, ensure_ascii=False, sort_keys=True),
+                    now,
+                ),
+            )
+            epoch_row = conn.execute(
+                "SELECT meta_value FROM runtime_meta WHERE meta_key = 'spillway_advisory_epoch';"
+            ).fetchone()
+            next_epoch = (int(epoch_row["meta_value"]) if epoch_row else 0) + 1
+            conn.execute(
+                "INSERT OR REPLACE INTO runtime_meta (meta_key, meta_value) "
+                "VALUES ('spillway_advisory_epoch', ?);",
+                (str(next_epoch),),
+            )
+            return {
+                "dam_id": str(dam_id),
+                "advisory_sequence": int(advisory_sequence),
+                "advisory_epoch": next_epoch,
+                "window_count": len(windows),
+            }
 
     def append_journal_entry(
         self,
